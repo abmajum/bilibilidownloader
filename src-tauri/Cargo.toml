@@ -1,0 +1,181 @@
+[package]
+name = "bilibili-downloader-gui"
+version = "0.1.0"
+description = "A Tauri App"
+authors = ["you"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "bilibili_downloader_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# macos-private-api: required to enable transparent windows on macOS — the
+# WebviewWindowBuilder::transparent() method is cfg-gated behind this feature
+# on macOS (no-op on Windows/Linux). Used by the splash window to render
+# rounded corners. App Store distribution is not a target (GitHub Releases
+# only), so private API use is acceptable here.
+# unstable: gates Window::add_child (multiple webviews in one window), used
+# by the preview overlay (handlers/preview_embed.rs) to embed the player
+# page in the main window instead of a separate OS window.
+tauri = { version = "2", features = ["macos-private-api", "unstable", "tray-icon"] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1.0.98"
+reqwest = { version = "0.12.24", features = ["json", "stream", "blocking", "gzip", "brotli"] }
+# Direct dependency for pre-parsing subtitle URLs so a malformed URL fails
+# with a precise error instead of an opaque reqwest "builder error". Already
+# present transitively via reqwest; pinning here makes the usage explicit.
+url = "2"
+# Why: convertFileSrc percent-encodes (encodeURIComponent) the paths the
+# stream:// protocol handler receives, so the handler must percent-decode
+# them. Already present transitively via tauri; pinned here explicitly.
+percent-encoding = "2"
+tokio = { version = "1.47.1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+# Why: default-features = false drops octocrab's jwt feature: the app only makes
+# two unauthenticated GETs (handlers/github.rs, handlers/updater.rs) and never
+# authenticates as a GitHub App, so jsonwebtoken and its RSA/P-256/Ed25519
+# crypto stack (rsa, crypto-bigint, curve25519-dalek — carriers of open OSV
+# findings) leave Cargo.lock. The seven features mirror octocrab 0.54's default
+# set minus jwt-aws-lc-rs; naming them explicitly means a renamed feature fails
+# the build instead of silently changing behavior.
+octocrab = { version = "0.54", default-features = false, features = ["follow-redirect", "retry", "rustls", "timeout", "tracing", "default-client", "rustls-ring"] }
+semver = "0.11"
+xz2 = { version = "0.1.7", features = ["static"] }
+flate2 = "1"
+tar = "0.4.44"
+zip = "9.0.0"
+rusqlite = { version = "0.43", features = ["bundled"] }
+tauri-plugin-process = "2"
+futures = "0.3.31"
+once_cell = "1.18.0"
+# Why: inter-process file locking (flock / LockFileEx) for the multi-process
+# safe JSON stores and download reservation files (issue #560).
+fs2 = "0.4"
+# Why: rsa 0.10 takes a rand_core 0.10 TryCryptoRng and rand_core 0.10 no
+# longer ships OsRng, so the RSA-OAEP cookie-refresh call
+# (handlers/qr_login.rs) uses rand::rngs::SysRng and the direct rand_core
+# dependency is gone.
+rand = "0.10"
+chrono = "0.4"
+md5 = "0.7"
+qrcode = "0.14"
+# Why: our only direct use is the QR code PNG encode; default-features=false
+# drops the default format set (ravif → rav1e → paste, core2) from this
+# crate's requirements. tauri-plugin-mcp-bridge still enables jpeg, so
+# non-png formats remain in the lockfile.
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.22"
+rsa = "0.10"
+sha2 = "0.10"
+base16ct = { version = "0.2", features = ["alloc"] }
+num-bigint = "0.4.6"
+argon2 = "0.5"
+aes-gcm = "0.10"
+hostname = "0.4"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-log = "2"
+# Note: Consumed only by get_app_info (lib.rs) to expose OS name/version/arch
+# to the About dialog. Keep only as long as that command needs tauri-plugin-os.
+tauri-plugin-os = "2"
+log = "0.4"
+
+# Note: cargo ignores `debug_assertions` in target.'cfg()' dependency
+# selectors (with a manifest warning), so these are plain desktop deps.
+# Their dev-only registration is gated by #[cfg(debug_assertions)] in lib.rs.
+# shortcut: the latest crates.io release (0.2.4) still targets webkit2gtk 2
+# while tauri 2.13 builds against webkit2gtk 3, and the plugin's Linux arm
+# hands tauri's webview to webkit2gtk types. Upstream main has the tauri
+# 2.13 move; pin it by rev until a registry release with it exists, then
+# revert to "0.2".
+tauri-plugin-webdriver = { git = "https://github.com/Choochmeque/tauri-plugin-webdriver", rev = "155eb969282a32aa82ab56d8feedcab2d4e205a7" }
+tauri-plugin-mcp-bridge = "0.13"
+
+[target.'cfg(windows)'.dependencies]
+# Embed-player preview: WebView2 CookieManager COM injection of session
+# cookies as domain cookies (tauri re-exports the same webview2-com types
+# tauri-runtime-wry uses; windows-core supplies the Interface casts).
+webview2-com = "0.39"
+windows-core = "0.62"
+# Local E2E background mode: show_main's raw ShowWindow(SW_SHOWNOACTIVATE).
+# tauri already depends on this exact copy with this feature enabled,
+# so nothing extra is compiled in.
+windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Preview overlay positioning: NSWindow.contentLayoutRect gives the
+# title-bar inset that tao's inner_position() does not report (the main
+# window's webview starts below the title bar). 0.3.x is the copy tauri,
+# tao and wry already build, so no extra code is compiled in. NSResponder
+# is required too: it gates the NSWindow class and
+# frame()/contentLayoutRect() themselves.
+objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSResponder"] }
+# Preview overlay session cookies: WKHTTPCookieStore is the only macOS API
+# that stores a DOMAIN cookie with its leading dot intact — tauri's
+# `Webview::set_cookie` round-trips through the `cookie` crate's
+# `domain()` getter, which strips the dot, and the cookie then lands
+# host-only for `bilibili.com` (measured 2026-10-12: the preview page's
+# requests carried no session → logged-out player). wry already builds
+# objc2-web-kit 0.3.1 and objc2-foundation 0.3.1 (and tauri builds objc2 /
+# block2), so these add no new compiled code.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.1", features = ["NSDictionary", "NSHTTPCookie", "NSProcessInfo", "NSString"] }
+objc2-web-kit = { version = "0.3.1", features = [
+  "WKHTTPCookieStore",
+  "WKPreferences",
+  "WKWebView",
+  "WKWebViewConfiguration",
+  "WKWebsiteDataStore",
+  "block2",
+] }
+block2 = "0.6"
+
+[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
+# Same defect as the macOS arm above: the portable `set_cookie` path
+# writes a host-only cookie, so the preview's Linux/BSD build injects
+# session cookies through WebKitGTK's own cookie manager instead.
+# Versions match the copies tauri-runtime-wry already builds — a
+# different webkit2gtk major (or soup3/gio minor) would be a separate
+# crate instance and `PlatformWebview::inner()` / `add_cookie` would
+# not type-check against it.
+webkit2gtk = "3"
+soup3 = "0.9"
+gio = "0.22"
+
+[dev-dependencies]
+# Why: declared up front (PR R1 of the test-coverage plan) so later PRs add
+# tests without re-touching Cargo.toml. No test code uses them yet — they are
+# consumed by upcoming PRs:
+# - tempfile: fs-touching tests (secure_storage, cookie Firefox fixtures, ...)
+# - wiremock: local mock HTTP server for BiliApi transport tests (no live network)
+# - tokio test-util: #[tokio::test(start_paused = true)] for deterministic time
+#   in emits.rs tests
+# - tauri "test" feature: tauri::test::mock_app() for AppHandle-coupled tests.
+#   Applies to test builds only; release binaries are unaffected.
+tempfile = "3"
+wiremock = "0.6"
+tokio = { version = "1", features = ["test-util"] }
+tauri = { version = "2", features = ["test"] }
+serial_test = "4.0.1"
+
+# Why: `coverage` cfg is set only by the ci.yml coverage job's
+# --cfg-coverage flag (see the cfg_attr in lib.rs); registering it here
+# silences rustc's unexpected_cfgs lint for stable -D warnings builds.
+[lints.rust]
+unexpected_cfgs = { level = "deny", check-cfg = ['cfg(coverage)'] }

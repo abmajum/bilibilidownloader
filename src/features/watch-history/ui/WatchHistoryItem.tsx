@@ -1,0 +1,123 @@
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/shared/animate-ui/radix/tooltip'
+import { Button } from '@/shared/ui/button'
+import { ThumbImage } from '@/shared/ui/ThumbImage'
+import { toast } from '@/shared/ui/toast'
+import { Check, Copy, Download } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  calculateProgress,
+  formatDurationShort,
+  formatRelativeTime,
+} from '../lib/utils'
+import type { WatchHistoryEntry } from '../types'
+
+type Props = {
+  /** Watch history entry to display */
+  entry: WatchHistoryEntry
+  /** Callback when user clicks download button */
+  onDownload: (entry: WatchHistoryEntry) => void
+  /** Whether the download button should be disabled */
+  disabled?: boolean
+}
+
+/**
+ * Displays a single watch history entry with thumbnail, progress,
+ * metadata, and download button.
+ */
+export function WatchHistoryItem({ entry, onDownload, disabled }: Props) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  const progressPercent = calculateProgress(entry.progress, entry.duration)
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(entry.url)
+      setCopied(true)
+      toast.success(t('history.copySuccess'))
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error(t('history.copyFailed'))
+    }
+  }
+
+  return (
+    <div className="border-border hover:bg-accent/50 flex items-center gap-3 rounded-lg border p-3">
+      {/* Why: landscape (aspect-video) thumb at a fixed h-20 keeps the former size-20 square's 80px height, so row heights in WatchHistoryList's Virtuoso list (and its infinite-scroll paging) are unchanged. */}
+      <div className="relative aspect-video h-20 shrink-0 overflow-hidden rounded select-none">
+        <ThumbImage
+          src={entry.cover}
+          alt={entry.title}
+          className="size-full object-cover"
+          draggable={false}
+          referrerPolicy="no-referrer"
+        />
+        <div className="absolute right-0.5 bottom-1 rounded bg-black/60 px-1 text-xs text-white">
+          {formatDurationShort(entry.duration)}
+        </div>
+        <div className="absolute right-0 bottom-0 left-0 h-1.5 bg-black/60">
+          <div
+            className="h-full bg-gradient-to-r from-pink-500 to-red-500"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h3 className="truncate font-semibold">{entry.title}</h3>
+
+        <div className="flex items-center gap-2 text-xs">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground hover:bg-muted size-6 shrink-0"
+            onClick={handleCopyUrl}
+            title={t('history.copyUrl')}
+          >
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+          </Button>
+          <a
+            href={entry.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-muted-foreground hover:text-primary truncate"
+          >
+            {entry.url}
+          </a>
+        </div>
+
+        <span className="text-muted-foreground text-xs">
+          {formatRelativeTime(entry.viewAt)}
+        </span>
+      </div>
+
+      <TooltipProvider delayDuration={0}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => onDownload(entry)}
+                disabled={disabled}
+              >
+                <Download size={16} />
+                {t('watchHistory.download')}
+              </Button>
+            </span>
+          </TooltipTrigger>
+          {disabled && (
+            <TooltipContent side="top" arrow>
+              {t('video.download_in_progress')}
+            </TooltipContent>
+          )}
+        </Tooltip>
+      </TooltipProvider>
+    </div>
+  )
+}

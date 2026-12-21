@@ -1,0 +1,184 @@
+/**
+ * Centralized CSS selectors for bilibili-downloader-gui E2E tests.
+ *
+ * Selectors are derived from actual DOM attributes in the codebase:
+ * - data-slot attributes from shadcn/ui / Radix UI primitives
+ * - data-part-list / data-part-index custom attributes
+ * - data-testid attributes on custom components (e.g. SplashScreen)
+ * - aria-label attributes on navigation buttons
+ * - Standard HTML attributes (input[name], [role="alert"])
+ */
+
+// -- Splash Screen --
+
+/**
+ * Splash screen overlay container shown during app initialization.
+ *
+ * Uses `data-testid` so the selector is decoupled from CSS classes that vary
+ * across the splash screen's rendering states (language setup, animation).
+ */
+export const INIT_CONTAINER = '[data-testid="splash-screen"]'
+
+// Why: structural hooks for the splash language setup, added for the
+// first-run local E2E (issue #977) — the local suite matches structural
+// attributes only and the UI renders in the OS/dev language, so text
+// matching is unusable here.
+export const SETUP_LANGUAGE_SELECT = '[data-testid="setup-language-select"]'
+export const SETUP_LANGUAGE_CONTINUE = '[data-testid="setup-language-continue"]'
+
+// -- Sidebar --
+
+/** Root sidebar element rendered by shadcn/ui. */
+export const SIDEBAR = '[data-slot="sidebar"]'
+
+/** Sidebar navigation menu area (typically the header section). */
+export const SIDEBAR_HEADER = '[data-slot="sidebar-menu"]'
+
+/** Sidebar footer section containing the settings and collapse-toggle buttons. */
+export const SIDEBAR_FOOTER = '[data-slot="sidebar-footer"]'
+
+// Navigation buttons (aria-labels from i18n en.json)
+
+/** Sidebar navigation button for the URL search page, by testid: the
+ * local-real suite runs in the developer's language, where the localized
+ * aria-label differs. */
+export const NAV_SEARCH = '[data-testid="nav-search"]'
+
+/** Sidebar navigation button for the downloads (queue) page. */
+export const NAV_DOWNLOADS = '[aria-label="Navigate to downloads page"]'
+
+/** Sidebar navigation button for the favorites page. */
+export const NAV_FAVORITE = '[aria-label="Navigate to favorites page"]'
+
+/** Sidebar navigation button for the watch history page. */
+export const NAV_WATCH_HISTORY = '[aria-label="Navigate to watch history"]'
+
+/** Sidebar navigation button for the download history page. */
+export const NAV_DOWNLOAD_HISTORY =
+  '[aria-label="Navigate to download history"]'
+
+/** Currently active sidebar menu button (has `data-active="true"`). */
+export const ACTIVE_NAV_ITEM =
+  '[data-slot="sidebar-menu-button"][data-active="true"]'
+
+// -- Settings
+
+/** Visible text label of the settings button (used for text-based matching). */
+export const SETTINGS_BUTTON_TEXT = 'Settings'
+
+/** Overlay backdrop element for shadcn/ui dialog components. */
+export const DIALOG_OVERLAY = '[data-slot="dialog-overlay"]'
+
+/** Content panel of a shadcn/ui dialog. */
+export const DIALOG_CONTENT = '[data-slot="dialog-content"]'
+
+/** Title element inside a shadcn/ui dialog. */
+export const DIALOG_TITLE = '[data-slot="dialog-title"]'
+
+export const THEME_ONBOARDING_CTA = '[data-testid="theme-onboarding-cta"]'
+
+// -- Home Page: URL Entry (hero / compact command bar) --
+
+/** Text input field for entering a Bilibili video URL. */
+export const URL_INPUT = 'input[name="url"]'
+
+/** Headline of the empty-state URL hero. */
+export const URL_HERO_TITLE = '[data-hero-title]'
+
+/** Container element that holds the list of downloadable video parts. */
+export const DATA_PART_LIST = '[data-part-list]'
+
+/**
+ * Returns a CSS selector for a specific video part card by its zero-based index.
+ *
+ * @param index - Zero-based index of the video part (e.g. `0` for the first part)
+ * @returns CSS selector string targeting the `[data-part-index]` attribute
+ *
+ * @example
+ * ```typescript
+ * const firstPart = await browser.$(DATA_PART_INDEX(0))
+ * ```
+ */
+export const DATA_PART_INDEX = (index: number) => `[data-part-index="${index}"]`
+
+// -- Home Page: Login Notice --
+
+/** Slim banner prompting the user to log in for additional benefits. */
+export const LOGIN_NOTICE = '[data-login-notice]'
+
+/** Primary text inside the login notice. */
+export const LOGIN_NOTICE_TEXT = '[data-login-notice-text]'
+
+/** Login hyperlink inside the login notice (opens the login dialog). */
+export const LOGIN_NOTICE_LINK = `${LOGIN_NOTICE_TEXT} button`
+
+// -- Download Button --
+
+/** Ripple-effect download button (enabled after video parts are loaded and selected). */
+export const DOWNLOAD_BUTTON = '[data-slot="ripple-button"]'
+
+/**
+ * The DownloadButton instance in the bottom dock. Exactly one
+ * DownloadButton renders on the page (the duplicated header/footer
+ * buttons were consolidated into the dock); scoping to the dock keeps
+ * the selector unambiguous.
+ */
+export const DOWNLOAD_DOCK_BUTTON =
+  '[data-download-dock] [data-slot="ripple-button"]'
+
+// -- Download Session UI --
+
+/**
+ * Queue bottom bar. Exists exactly while the download queue is draining —
+ * AnimatedSection unmounts the subtree once everything settles.
+ */
+export const QUEUE_BOTTOM_BAR = '[data-testid="queue-bottom-bar"]'
+
+// -- /downloads: flat sectioned queue (issue #691) --
+
+/**
+ * Part row by effective status (pending/running/cancelling/done/…).
+ *
+ * Scoped out of [data-part-list]: the /search part cards carry data-status
+ * badges too, and PersistentPageLayout keeps every visited page mounted
+ * (hidden with display:none), so after navigating to /downloads an
+ * unscoped selector counts both pages' badges.
+ */
+export const QUEUE_ROW_BY_STATUS = (status: string) =>
+  `[data-status="${status}"]:not([data-part-list] [data-status="${status}"])`
+
+/** Per-part cancel button (text "Cancel" in the en locale). */
+export const QUEUE_ROW_CANCEL = 'button=Cancel'
+
+/**
+ * Durable per-part completion block on the /downloads part rows (the
+ * search-page cards carry only a status badge — issue #691).
+ */
+export const PART_COMPLETE = '[data-testid="part-download-complete"]'
+
+// -- Search Page: Batch Bar --
+
+/**
+ * Page-scoped select toggle in the batch settings bar (multi-page videos
+ * only). Carries a testid because both toolbar toggles are otherwise
+ * distinguishable only by localized text (local-e2e suite rule).
+ */
+export const PAGE_SELECT_TOGGLE = '[data-testid="page-select-toggle"]'
+
+// -- AppBar: Login --
+
+/**
+ * AppBar login button, rendered only while logged out. Carries a testid
+ * because its label is localized (local-e2e suite rule).
+ */
+export const APPBAR_LOGIN_BUTTON = '[data-testid="appbar-login-button"]'
+
+// -- Login Dialog --
+
+/**
+ * Login dialog tab triggers (QRCodeLoginDialog), in tab order. Radix tabs
+ * render no value attribute, so each trigger carries a testid.
+ */
+export const LOGIN_TAB_FIREFOX = '[data-testid="login-tab-firefox"]'
+export const LOGIN_TAB_QR = '[data-testid="login-tab-qr"]'
+export const LOGIN_TAB_MANUAL = '[data-testid="login-tab-manual"]'

@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    ports:
+      - "127.0.0.1:6080:6080"
+    volumes:
+      - ./downloads:/home/ubuntu/Downloads
+      - ./app-data:/home/ubuntu/.local/share/com.bilibili-downloader-gui.app
+    environment:
+      SCREEN_RESOLUTION: 1600x900x24

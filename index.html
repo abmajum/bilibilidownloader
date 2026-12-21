@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Why no-referrer: Akamai hdnts token auth on upos-*.akamaized.net
+         mirrors 403s any foreign Referer (measured 2026-10-09: none/bilibili
+         = 206, app-origin localhost = 403), which killed <video> preview
+         playback on those mirrors with MEDIA_ERR_SRC_NOT_SUPPORTED. Applies
+         document-wide; the remaining subresources (hdslb thumbnails) are
+         Referer-insensitive. -->
+    <meta name="referrer" content="no-referrer" />
+    <title>Bilibili Downloader</title>
+    <script>
+      ;(function () {
+        var t = localStorage.getItem('ui-theme') || 'system'
+        var d =
+          t === 'system'
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+            : t === 'dark'
+        var c = d ? 'dark' : 'light'
+        document.documentElement.classList.add(c)
+        document.documentElement.style.colorScheme = c
+        document.documentElement.style.backgroundColor = d
+          ? '#252525'
+          : '#ffffff'
+        // Theme-preset anti-flash: same pattern as ui-theme above, read
+        // before React mounts (settings load is async). Bilibili is the
+        // CSS default, so any other preset carries the attribute (kept
+        // in sync by useThemeEffect).
+        var p = localStorage.getItem('ui-theme-preset')
+        if (p && p !== 'bilibili')
+          document.documentElement.setAttribute('data-theme-preset', p)
+      })()
+    </script>
+  </head>
+  <body style="margin: 0">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

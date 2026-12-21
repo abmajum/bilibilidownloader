@@ -1,0 +1,27 @@
+items:
+  - question: ¿Es gratuito?
+    answer: "Sí, Bilibili Downloader GUI es completamente gratuito y de código abierto. Puede encontrar el código fuente en GitHub."
+  - question: ¿Cómo descargo un video?
+    answer: "Simplemente pegue la URL del video de Bilibili en la aplicación y haga clic en descargar. El video se guardará en la carpeta especificada en la configuración (por defecto es la carpeta Downloads).\n\nNota: Esta aplicación está destinada a uso educativo y personal. Respete los términos de servicio y las leyes de derechos de autor. No descargue ni redistribuya contenido sin permiso de los titulares de derechos. El desarrollador no asume ninguna responsabilidad por los problemas derivados del uso de esta aplicación."
+  - question: ¿Cómo inicio sesión?
+    answer: "La aplicación admite dos métodos de inicio de sesión: detección automática de cookies de Firefox e inicio de sesión con código QR. Con Firefox, solo inicia sesión en Bilibili en Firefox previamente y no se requiere inicio de sesión manual. Con el código QR, escanea el código QR mostrado en la app con la aplicación móvil de Bilibili. Puedes cambiar entre los dos métodos en cualquier momento. Para descargar en 1080p o superior, inicia sesión primero."
+  - question: ¿Qué calidades de video son compatibles?
+    answer: "Admitimos 360p, 480p, 720p, 1080p, 1080p60fps, 4K y más. La calidad disponible depende del estado de inicio de sesión y la membresía de Bilibili. Sin iniciar sesión: hasta 480p. Con inicio de sesión: hasta 1080p. Con membresía premium: 1080p+ alta velocidad de bits, 1080p60fps, 4K y otras opciones de alta calidad."
+  - question: ¿Puedo descargar subtítulos?
+    answer: "Sí, los subtítulos se pueden incrustar en los videos. Se admiten dos modos: subtítulos suaves (intercambiables en reproductores) y subtítulos duros (grabados permanentemente). También se admiten subtítulos generados por IA, y el progreso de descarga se muestra en tiempo real.\n\nNota: Se requiere inicio de sesión en Firefox."
+  - question: ¿Dónde puedo consultar la versión y la información del entorno?
+    answer: "Abre el diálogo Acerca de desde el menú de la aplicación (en macOS, usa el menú de la app; en otras plataformas, desde el menú dentro de la app). Muestra la versión de la aplicación y la información del entorno de Tauri y del sistema."
+  - question: ¿Qué hago si una descarga falla?
+    answer: "Primero comprueba que el vídeo no esté bloqueado por región en Bilibili y que la URL sea correcta. Luego prueba a iniciar sesión de nuevo con la cookie de Firefox o el código QR. La app reintenta los errores de red automáticamente; si los fallos continúan, espera un rato y vuelve a intentarlo."
+  - question: ¿Es necesario iniciar sesión?
+    answer: "No. Sin sesión puedes descargar hasta 480p. Para 1080p o superior se requiere sesión, y los subtítulos exigen iniciar sesión con Firefox."
+  - question: ¿Funciona en iPhone o Android?
+    answer: "No, es una aplicación de escritorio para Windows y macOS, y para Linux (con soporte de la comunidad). En el móvil usa la función de descarga de la app oficial de Bilibili (con sus limitaciones) o transfiere vídeos guardados en el PC."
+  - question: ¿Es segura? ¿Tiene virus?
+    answer: "Sí. La app es de código abierto y todo su código está publicado en GitHub, así que cualquiera puede inspeccionarlo. No incluye anuncios."
+  - question: ¿Puedo guardar solo el audio en MP3?
+    answer: "Sí, puedes extraer y guardar solo el audio de un vídeo. Consulta la guía de MP3 en https://j4rviscmd.github.io/bilibili-downloader-gui/es/guides/download-mp3-audio/ para más detalles."
+  - question: Cambié el método de inicio de sesión pero no se aplica. ¿Por qué?
+    answer: "Los cambios de método de inicio de sesión (detección automática de cookies de Firefox e inicio con código QR) se aplican al reiniciar la app. Tras cambiar el método en los ajustes, usa el aviso de reinicio (o relanza la app) para que surta efecto."
+  - question: En macOS, el inicio de sesión con Firefox pide permiso. ¿Qué puedo hacer?
+    answer: "La protección de privacidad de macOS (Archivos y carpetas) puede impedir que la app lea los datos de cookies de Firefox. Al detectarlo, la app muestra un diálogo: pulsa Permitir en la notificación de macOS, o abre Ajustes del sistema → Privacidad y seguridad → Archivos y carpetas, activa la app y pulsa Reintentar; no hace falta reiniciar. Si cerraste el diálogo, vuelve a abrirlo desde Ajustes → Cuenta, desde el diálogo de inicio de sesión o desde el botón «Se necesita permiso» de la barra de título.\n\nNota: macOS vincula este permiso a la firma de código de la app. Se conserva tras actualizar la app; solo tendrás que concederlo de nuevo si cambia el certificado de firma."

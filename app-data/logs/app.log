@@ -1,0 +1,22 @@
+[2026-12-21][10:58:53][INFO][bilibili_downloader_gui_lib] [BE] Application started - name: bilibili-downloader-gui, version: 1.83.0, platform: linux
+[2026-12-21][10:58:53][INFO][bilibili_downloader_gui_lib] [BE] Shared HTTP client initialized
+[2026-12-21][11:05:54][INFO][bilibili_downloader_gui_lib::handlers::ffmpeg] [BE] validate_ffmpeg: checking ffmpeg installation
+[2026-12-21][11:05:54][INFO][bilibili_downloader_gui_lib::handlers::ffmpeg] [BE] validate_ffmpeg: ffmpeg root directory not found
+[2026-12-21][11:05:54][INFO][bilibili_downloader_gui_lib::handlers::ffmpeg] [BE] install_ffmpeg: starting ffmpeg installation
+[2026-12-21][11:05:54][INFO][bilibili_downloader_gui_lib::handlers::ffmpeg] [BE] Installing FFmpeg from https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64.gz
+[2026-12-21][11:05:54][INFO][bilibili_downloader_gui_lib::utils::downloads] [BE] download_url: starting download to Some("ffmpeg-linux-x64.gz"), cdn_count=1
+[2026-12-21][11:05:54][INFO][bilibili_downloader_gui_lib::utils::cdn_selector] [BE] select_best_cdns: 1 candidate CDNs
+[2026-12-21][11:05:54][INFO][bilibili_downloader_gui_lib::utils::cdn_selector] [BE] select_best_cdns: static filter removed 0 P2P CDN(s), 1 remain = ["github.com"]
+[2026-12-21][11:05:59][INFO][bilibili_downloader_gui_lib::utils::cdn_selector] [BE] select_best_cdns: done, ordered_hosts_with_throughput=[("github.com", "-")], total_size=None
+[2026-12-21][11:06:05][INFO][bilibili_downloader_gui_lib::handlers::ffmpeg] [BE] validate_command: running functional AAC encode probe
+[2026-12-21][11:06:05][INFO][bilibili_downloader_gui_lib::handlers::ffmpeg] [BE] install_ffmpeg: installed and validated successfully
+[2026-12-21][11:06:05][INFO][bilibili_downloader_gui_lib::handlers::cookie] [BE] get_cookie: reading cookies from Firefox
+[2026-12-21][11:06:05][INFO][bilibili_downloader_gui_lib::handlers::bilibili] [BE] fetch_user_info: checking login status
+[2026-12-21][11:06:06][INFO][bilibili_downloader_gui_lib::window] [BE] finish_splash: called
+[2026-12-21][11:06:06][INFO][bilibili_downloader_gui_lib::window] [BE] finish_splash: main window created
+[2026-12-21][11:06:06][INFO][bilibili_downloader_gui_lib::window] [BE] finish_splash: done
+[2026-12-21][11:06:06][INFO][webview:info@tauri://localhost/assets/index-CdNj4XoX.js:51:824] [FE] initApp: reading consolidated init result from backend
+[2026-12-21][11:06:06][INFO][webview:info@tauri://localhost/assets/index-CdNj4XoX.js:51:824] [FE] initApp: done
+[2026-12-21][11:06:06][INFO][bilibili_downloader_gui_lib::handlers::github] [BE] fetch_repo_stars: requesting stars for j4rviscmd/bilibili-downloader-gui
+[2026-12-21][11:06:06][INFO][bilibili_downloader_gui_lib::handlers::bilibili] [BE] fetch_popular_videos: page=1
+[2026-12-21][11:06:07][INFO][bilibili_downloader_gui_lib::handlers::github] [BE] fetch_repo_stars: received 110 stars for j4rviscmd/bilibili-downloader-gui

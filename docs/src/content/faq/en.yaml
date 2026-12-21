@@ -1,0 +1,27 @@
+items:
+  - question: Is it free to use?
+    answer: "Yes, Bilibili Downloader GUI is completely free and open source. You can find the source code on GitHub."
+  - question: How do I download a video?
+    answer: "Simply paste the Bilibili video URL into the application and click download. The video will be saved to the folder specified in settings (default is the Downloads folder).\n\nNote: This app is intended for educational and personal use. Respect the terms of service and copyright laws. Do not download or redistribute content without permission from rights holders. The developer assumes no liability for any issues arising from the use of this app."
+  - question: How do I log in?
+    answer: "The app supports two login methods: Firefox cookie auto-detection and QR code login. With Firefox, just log in to Bilibili in Firefox beforehand and no manual login is required. With QR code login, scan the QR code shown in the app with the Bilibili mobile app. You can switch between the two methods at any time. To download in 1080p or higher, please log in first."
+  - question: What video qualities are supported?
+    answer: "We support 360p, 480p, 720p, 1080p, 1080p60fps, 4K, and more. Available quality depends on your login status and Bilibili membership. Without login: up to 480p. With login: up to 1080p. With premium membership: 1080p+ high bitrate, 1080p60fps, 4K, and other high-quality options."
+  - question: Can I download subtitles?
+    answer: "Yes, subtitles can be embedded into videos. Two modes are supported: soft subtitles (switchable in players) and hard subtitles (permanently burned in). AI-generated subtitles are also supported, and download progress is shown in real time.\n\nNote: Firefox login is required."
+  - question: Where can I check the version and environment info?
+    answer: "Open the About dialog from the app menu (on macOS, use the app menu; on other platforms, from the in-app menu). It shows the app version and Tauri/system environment information."
+  - question: What should I do if a download fails?
+    answer: "First check that the video is not region-locked by Bilibili and that the URL is correct. Then try logging in again via the Firefox cookie or QR code. The app retries network errors automatically, but if failures continue, wait a while and try again."
+  - question: Is logging in required?
+    answer: "No. Without login you can download in up to 480p. 1080p and above requires login, and subtitle downloads require logging in via Firefox."
+  - question: Does it work on iPhone or Android?
+    answer: "No, this app is a desktop application for Windows, macOS and Linux (community-supported). On phones, use the download feature of the official Bilibili app (with its limitations), or transfer videos saved on a PC."
+  - question: Is it safe to use? Are there any viruses?
+    answer: "Yes. The app is open source and its entire source code is published on GitHub, so anyone can inspect it. No ads are bundled."
+  - question: Can I save just the audio as MP3?
+    answer: "Yes, you can extract and save only the audio from a video. See the MP3 guide at https://j4rviscmd.github.io/bilibili-downloader-gui/guides/download-mp3-audio/ for details."
+  - question: I switched the login method, but nothing changed. Why?
+    answer: "Login method switches (Firefox cookie auto-detection and QR code login) are applied when the app restarts. After changing the method in settings, use the restart prompt (or relaunch the app) to make it take effect."
+  - question: On macOS, Firefox login says permission is required. What should I do?
+    answer: "macOS privacy protection (Files and Folders) can block the app from reading Firefox's cookie data. When detected, the app shows a dialog: click Allow in the macOS notification, or open System Settings → Privacy & Security → Files and Folders, enable the app, then click Retry — no restart needed. If you closed the dialog, reopen it from Settings → Account, the login dialog, or the 'Permission required' button in the title bar.\n\nNote: macOS ties this permission to the app's code signature. It is kept across app updates; you are only asked again when the signing certificate changes."

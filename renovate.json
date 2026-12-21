@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
+  "timezone": "Asia/Tokyo",
+  "dependencyDashboard": false,
+  "schedule": ["before 6am on Monday"],
+  "automergeStrategy": "squash",
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "npmrc": "allow-remote=all",
+  "packageRules": [
+    {
+      "description": "Group @tauri-apps npm packages (api, cli, plugins) so JS-side versions stay in sync",
+      "matchManagers": ["npm"],
+      "matchPackagePatterns": ["^@tauri-apps/"],
+      "groupName": "tauri-npm"
+    },
+    {
+      "description": "Group tauri crates (tauri, tauri-build, tauri-plugin-*) so Rust-side versions stay in sync",
+      "matchManagers": ["cargo"],
+      "matchPackagePatterns": ["^tauri"],
+      "groupName": "tauri-cargo"
+    },
+    {
+      "description": "Automerge non-major updates and GitHub Actions pin/digest updates once CI passes; majors and lock file maintenance stay manual",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "automerge": true
+    },
+    {
+      "description": "Pin GitHub Actions refs to commit SHAs (opens pin PRs for any future unpinned uses; existing SHA pins are kept updated via Renovate digest updates tracking the # tag comment)",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    }
+  ]
+}

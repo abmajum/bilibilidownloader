@@ -1,0 +1,27 @@
+items:
+  - question: Est-ce gratuit ?
+    answer: "Oui, Bilibili Downloader GUI est entièrement gratuit et open source. Vous pouvez trouver le code source sur GitHub."
+  - question: Comment télécharger une vidéo ?
+    answer: "Collez simplement l'URL de la vidéo Bilibili dans l'application et cliquez sur télécharger. La vidéo sera enregistrée dans le dossier spécifié dans les paramètres (par défaut, il s'agit du dossier Downloads).\n\nRemarque: Cette application est destinée à un usage éducatif et personnel. Respectez les conditions d'utilisation et les lois sur le droit d'auteur. Ne téléchargez ni ne redistribuez pas de contenu sans l'autorisation des détenteurs de droits. Le développeur décline toute responsabilité pour les problèmes découlant de l'utilisation de cette application."
+  - question: Comment se connecter ?
+    answer: "L'application prend en charge deux méthodes de connexion : la détection automatique des cookies Firefox et la connexion par code QR. Avec Firefox, connectez-vous simplement à Bilibili dans Firefox au préalable, aucune connexion manuelle n'est requise. Avec le code QR, scannez le code QR affiché dans l'application avec l'application mobile Bilibili. Vous pouvez passer d'une méthode à l'autre à tout moment. Pour télécharger en 1080p ou supérieur, veuillez vous connecter au préalable."
+  - question: Quelles qualités vidéo sont prises en charge ?
+    answer: "Nous prenons en charge 360p, 480p, 720p, 1080p, 1080p60fps, 4K et plus. La qualité disponible dépend de l'état de connexion et de l'abonnement Bilibili. Sans connexion: jusqu'à 480p. Avec connexion: jusqu'à 1080p. Avec abonnement premium: 1080p+ haut débit, 1080p60fps, 4K et autres options de haute qualité."
+  - question: Puis-je télécharger des sous-titres ?
+    answer: "Oui, les sous-titres peuvent être intégrés aux vidéos. Deux modes sont pris en charge : sous-titres souples (interchangeables dans les lecteurs) et sous-titres codés en dur (gravés en permanence). Les sous-titres générés par IA sont également pris en charge, et la progression du téléchargement est affichée en temps réel.\n\nRemarque : La connexion Firefox est requise."
+  - question: Où puis-je consulter la version et les informations sur l'environnement ?
+    answer: "Ouvrez la boîte de dialogue À propos depuis le menu de l'application (sur macOS, utilisez le menu de l'application ; sur les autres plateformes, depuis le menu dans l'application). Elle affiche la version de l'application et les informations sur l'environnement Tauri et le système."
+  - question: Que faire si un téléchargement échoue ?
+    answer: "Vérifiez d'abord que la vidéo n'est pas verrouillée régionalement par Bilibili et que l'URL est correcte. Reconnectez-vous ensuite via le cookie Firefox ou le code QR. L'app réessaie automatiquement en cas d'erreur réseau ; si les échecs persistent, attendez un moment et réessayez."
+  - question: La connexion est-elle obligatoire ?
+    answer: "Non. Sans connexion, vous pouvez télécharger jusqu'en 480p. Le 1080p et au-delà exige une connexion, et les sous-titres nécessitent une connexion via Firefox."
+  - question: Ça marche sur iPhone ou Android ?
+    answer: "Non, c'est une application de bureau pour Windows, macOS et Linux (pris en charge par la communauté). Sur mobile, utilisez la fonction de téléchargement de l'application officielle Bilibili (avec ses limites) ou transférez les vidéos enregistrées sur PC."
+  - question: Est-ce sûr ? Y a-t-il des virus ?
+    answer: "Oui. L'app est open source et tout son code est publié sur GitHub : n'importe qui peut l'inspecter. Aucune publicité n'est incluse."
+  - question: Puis-je n'enregistrer que l'audio en MP3 ?
+    answer: "Oui, vous pouvez extraire et enregistrer seulement l'audio d'une vidéo. Consultez le guide MP3 sur https://j4rviscmd.github.io/bilibili-downloader-gui/fr/guides/download-mp3-audio/ pour plus de détails."
+  - question: J'ai changé de méthode de connexion mais rien ne change. Pourquoi ?
+    answer: "Les changements de méthode de connexion (détection auto du cookie Firefox et connexion par code QR) s'appliquent au redémarrage de l'app. Après avoir changé la méthode dans les réglages, suivez l'invite de redémarrage (ou relancez l'app) pour qu'elle prenne effet."
+  - question: Sur macOS, la connexion Firefox demande une autorisation. Que faire ?
+    answer: "La protection de la vie privée de macOS (Fichiers et dossiers) peut empêcher l'app de lire les cookies de Firefox. Quand c'est détecté, l'app affiche une fenêtre : cliquez sur Autoriser dans la notification macOS, ou ouvrez Réglages Système → Confidentialité et sécurité → Fichiers et dossiers, activez l'app, puis cliquez sur Réessayer — pas besoin de redémarrer. Si vous avez fermé la fenêtre, rouvrez-la depuis Réglages → Compte, la fenêtre de connexion ou le bouton « Autorisation requise » de la barre de titre.\n\nRemarque : macOS lie cette autorisation à la signature de code de l'app. Elle est conservée après les mises à jour ; vous ne devrez l'accorder à nouveau que si le certificat de signature change."

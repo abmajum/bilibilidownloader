@@ -1,0 +1,31 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window",
+  "windows": ["main", "splash"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-theme",
+    "core:window:allow-set-progress-bar",
+    "core:window:allow-set-title",
+    "core:window:allow-request-user-attention",
+    "core:window:allow-start-dragging",
+    "process:default",
+    "opener:default",
+    "shell:allow-open",
+    "dialog:default",
+    "log:default",
+    "mcp-bridge:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://www.bilibili.com"
+        },
+        {
+          "url": "https://github.com/j4rviscmd/bilibili-downloader-gui"
+        }
+      ]
+    }
+  ]
+}

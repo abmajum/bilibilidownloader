@@ -1,0 +1,62 @@
+/**
+ * Public API for the video feature.
+ *
+ * Handles Bilibili video information fetching, download orchestration,
+ * quality selection, and multi-part video management. Includes form
+ * validation and filename normalization.
+ * @module features/video
+ */
+
+// API functions
+export { fetchVideoInfo } from './api/fetchVideoInfo'
+export {
+  useFetchVideoInfoQuery,
+  useLazyFetchVideoInfoQuery,
+  videoApi,
+} from './api/videoApi'
+
+// Context
+export { VideoInfoProvider, useVideoInfo } from './context/VideoInfoContext'
+export type { VideoInfoContextValue } from './context/VideoInfoContext'
+
+// Redux slices and actions
+export {
+  clearPendingDownload,
+  deselectAll,
+  inputSlice,
+  resetVideoView,
+  selectAll,
+  selectHasSelectedParts,
+  setInput,
+  setPendingDownload,
+  updatePartSelected,
+} from './model/inputSlice'
+export { resetVideo, setVideo, videoSlice } from './model/videoSlice'
+
+// Selectors
+export {
+  selectAllPartValid,
+  selectDuplicateIndices,
+  selectIsForm1Valid,
+  selectParentProgress,
+} from './model/selectors'
+
+// Form schemas and utilities
+export {
+  buildVideoFormSchema1,
+  buildVideoFormSchema2,
+  formSchema1,
+} from './lib/formSchema'
+export { normalizeFilename } from './lib/utils'
+
+// Constants
+export {
+  AUDIO_QUALITIES_MAP,
+  AUDIO_QUALITIES_ORDER,
+  PARTS_PER_PAGE,
+  VIDEO_QUALITIES_MAP,
+  VIDEO_QUALITIES_ORDER,
+} from './lib/constants'
+
+// Types
+export type { Input, PendingDownload, Video } from './types'

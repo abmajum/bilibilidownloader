@@ -97,6 +97,38 @@ jobs:
                 core.info(`Found concurrently created release ${tagName}.`);
               }
             }
+            try {
+              await github.rest.git.getRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `tags/${tagName}`,
+              });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              if (tagName !== `v${currentVersion}`) {
+                core.setFailed(
+                  `Release ${tagName} has no Git tag. Only the current app version (${currentVersion}) can be tagged automatically.`,
+                );
+                return;
+              }
+
+              try {
+                await github.rest.git.createRef({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ref: `refs/tags/${tagName}`,
+                  sha: context.sha,
+                });
+                core.info(`Created Git tag ${tagName} at ${context.sha}.`);
+              } catch (createError) {
+                if (createError.status !== 422) throw createError;
+                await github.rest.git.getRef({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ref: `tags/${tagName}`,
+                });
+              }
+            }
             core.setOutput('release_id', String(release.id));
             core.setOutput('tag_name', release.tag_name);
             core.info(

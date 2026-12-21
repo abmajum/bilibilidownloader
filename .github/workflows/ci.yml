@@ -1,0 +1,646 @@
+# CI workflow for PRs to main branch
+name: CI
+
+# Why: pull_request-only — post-merge push runs re-ran the same jobs at
+# ~60min of runner time per merge and never caught a failure the PR run
+# had missed, so merges are validated at PR time instead (user decision
+# 2026-09-11)
+# Note: reviewdog's github-pr-review reporter and action-suggester only
+# work on pull_request events, so re-adding a push trigger requires
+# restoring the event-name guards these steps lost when the trigger was
+# removed
+# Why the per-job release-please guard: those PRs only bump versions/
+# CHANGELOG, so their code was already validated on the feature PRs.
+# Their workflow runs never instantiate jobs (observed 2026-09-16..30:
+# action_required, or instant platform-level failure with zero jobs),
+# so the guard only matters if a pending run is approved or the trigger
+# actor changes — then every job skips instead of burning ~60min of
+# runner time. ci-status keeps if: always() and passes when its
+# dependencies are skipped.
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Why top-level read-only + job-level writes: Scorecard Token-Permissions
+# max pattern (issue #677)
+# Why the four write scopes on the reviewdog jobs: github-pr-review needs
+# them for review comments and its Check-annotation fallback for findings
+# outside the PR diff (per reviewdog/action-suggester upstream requirements)
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 10
+    # reviewdog scopes — see the workflow-level permissions note
+    permissions:
+      contents: write
+      checks: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Cache node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-nm-format
+        with:
+          path: node_modules
+          key: nm-format-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.cache-nm-format.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Apply Prettier
+        run: npx prettier --write .
+
+      - name: Suggest formatting changes
+        # Why cleanup:false: keeps the formatted state so the gate step
+        # below sees the full diff (filter-mode only limits which hunks
+        # get suggestion cards, not which violations fail the job)
+        uses: reviewdog/action-suggester@fd22a83b1ebc13fd8aee5d57b06793fce6f20fb9 # v1
+        with:
+          tool_name: prettier
+          level: error
+          filter_mode: added
+          cleanup: false
+
+      - name: Fail on unformatted files
+        run: git diff --exit-code
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 10
+    # reviewdog scopes — see the workflow-level permissions note
+    permissions:
+      contents: write
+      checks: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Cache node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-nm-lint
+        with:
+          path: node_modules
+          key: nm-lint-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.cache-nm-lint.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Setup reviewdog
+        uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1
+
+      # Why pipefail: eslint's exit code must survive the pipe so the
+      # gate semantics match `npm run lint` (fail on any error anywhere,
+      # not just errors on added lines that reviewdog reports)
+      # Why --format=json + jq: ESLint 9 dropped the built-in checkstyle
+      # formatter, so JSON is converted to RDFormat here instead (same
+      # shape as the clippy job). env.PWD strips the absolute filePath
+      # prefix reviewdog cannot match against the repo-relative diff
+      - name: Run ESLint
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          npx eslint . --format=json \
+            | jq -c '.[] | .filePath as $f | .messages[] | {
+                code: (if .ruleId then { value: .ruleId } else null end),
+                message: .message,
+                severity: (if .severity == 2 then "ERROR" else "WARNING" end),
+                location: {
+                  path: ($f | sub("^" + env.PWD + "/"; "")),
+                  range: {
+                    start: { line: .line, column: .column },
+                    end: { line: (.endLine // .line), column: (.endColumn // .column) }
+                  }
+                }
+              }' \
+            | reviewdog -f=rdjsonl -name=eslint \
+                -reporter=github-pr-review -filter-mode=added \
+                -fail-level=error -tee
+
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Cache node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-nm-build
+        with:
+          path: node_modules
+          key: nm-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.cache-nm-build.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Type check and build
+        run: npm run build
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Cache node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-nm-test
+        with:
+          path: node_modules
+          key: nm-test-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.cache-nm-test.outputs.cache-hit != 'true'
+        run: npm ci
+
+      # Why docs deps: scripts/docs-*.test.ts import docs sources, and the
+      # vitest transform of docs/*.ts resolves docs/tsconfig.json whose
+      # "astro/tsconfigs/strict" extends only exists in docs/node_modules
+      - name: Cache docs/node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-nm-docs
+        with:
+          path: docs/node_modules
+          key: nm-docs-${{ runner.os }}-${{ hashFiles('docs/package-lock.json') }}
+
+      - name: Install docs dependencies
+        if: steps.cache-nm-docs.outputs.cache-hit != 'true'
+        working-directory: docs
+        run: npm ci
+
+      - name: Run tests with coverage
+        # Why coverage run: the vitest.config.ts line threshold ratchets
+        # coverage per PR; a plain run would not enforce it
+        if: hashFiles('**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts', '**/*.spec.tsx') != ''
+        run: |
+          if grep -q '"test"' package.json; then
+            npm run test:coverage
+          else
+            echo "No test script defined in package.json, skipping tests."
+          fi
+
+      - name: Upload frontend coverage to Codecov
+        # Why the guard: upload only when the test step actually produced
+        # lcov, mirroring the step above
+        if: hashFiles('coverage/lcov.info') != ''
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          files: coverage/lcov.info
+          flags: frontend
+          token: ${{ secrets.CODECOV_TOKEN }}
+          # Why false: threshold enforcement lives in vitest; codecov
+          # outages must not fail this required job
+          fail_ci_if_error: false
+
+  rust-check:
+    name: Rust Check
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: rust-ci
+
+      - name: Install dependencies (Ubuntu only)
+        # Why the || warning: the runner image ships third-party apt sources
+        # (dl.google.com chrome, packages.microsoft.com) whose indexes
+        # intermittently fail hash verification while the publisher is
+        # mid-sync, failing every Rust job here with exit 100 even though
+        # the Ubuntu archives are healthy (4 consecutive PR runs,
+        # 2026-09-09; retry and sourceparts= both failed — sourceparts= also
+        # drops noble's deb822 ubuntu.sources, so no packages resolve).
+        # Tolerating a partial update is safe: the install below hard-fails
+        # if the UBUNTU indexes are unusable, which is the only failure we
+        # care about; a broken chrome/microsoft index is irrelevant here.
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update partially failed; relying on whichever indexes resolved"
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libglib2.0-dev
+
+      - name: Check Rust code
+        working-directory: src-tauri
+        run: cargo check
+
+  rust-clippy:
+    name: Rust Clippy
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 30
+    # reviewdog scopes — see the workflow-level permissions note
+    permissions:
+      contents: write
+      checks: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: rust-ci
+
+      - name: Install dependencies (Ubuntu only)
+        # Why the || warning: the runner image ships third-party apt sources
+        # (dl.google.com chrome, packages.microsoft.com) whose indexes
+        # intermittently fail hash verification while the publisher is
+        # mid-sync, failing every Rust job here with exit 100 even though
+        # the Ubuntu archives are healthy (4 consecutive PR runs,
+        # 2026-09-09; retry and sourceparts= both failed — sourceparts= also
+        # drops noble's deb822 ubuntu.sources, so no packages resolve).
+        # Tolerating a partial update is safe: the install below hard-fails
+        # if the UBUNTU indexes are unusable, which is the only failure we
+        # care about; a broken chrome/microsoft index is irrelevant here.
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update partially failed; relying on whichever indexes resolved"
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libglib2.0-dev
+
+      - name: Setup reviewdog
+        uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1
+
+      # Why pipefail: cargo's exit code must survive the pipes so the
+      # gate matches plain `cargo clippy -- -D warnings` (any denied lint
+      # fails the job even when outside the PR's added lines)
+      # Why 2>/dev/null: cargo writes progress to stderr; diagnostics
+      # arrive as JSON on stdout. -tee echoes parsed findings back to
+      # the log so hard compile errors stay debuggable
+      # Why --all-targets: also lints test targets; plain clippy covers
+      # lib/bins only, and the unit tests must stay warning-free
+      - name: Run Clippy
+        working-directory: src-tauri
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets --message-format=json -- -D warnings 2>/dev/null \
+            | jq -c 'select(.reason == "compiler-message")
+                | .message.spans as $sp
+                | (($sp | map(select(.is_primary)) | first) // $sp[0]) as $s
+                | select($s != null and .message.code != null)
+                # Why RDFormat field names (code/message/severity/range):
+                # reviewdog -f=rdjsonl silently discards unknown fields, so
+                # Code Climate-style keys (check_name/description/lines) or
+                # lowercase severity would post nothing (verified against
+                # reviewdog v0.21.0)
+                | {
+                    code: { value: .message.code.code },
+                    message: .message.message,
+                    severity: (if .message.level == "error" then "ERROR" else "WARNING" end),
+                    location: {
+                      path: ("src-tauri/" + $s.file_name),
+                      range: {
+                        start: { line: $s.line_start, column: $s.column_start },
+                        end: { line: $s.line_end, column: $s.column_end }
+                      }
+                    }
+                  }' \
+            | reviewdog -f=rdjsonl -name=clippy \
+                -reporter=github-pr-review -filter-mode=added \
+                -fail-level=error -tee
+
+  # Why: cargo test also compiles and runs doctests — this job enforces them and is what
+  # surfaced the 19 failing doc examples fixed in this PR
+  rust-test:
+    name: Rust Test
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: rust-ci
+
+      - name: Install dependencies (Ubuntu only)
+        # Why the || warning: the runner image ships third-party apt sources
+        # (dl.google.com chrome, packages.microsoft.com) whose indexes
+        # intermittently fail hash verification while the publisher is
+        # mid-sync, failing every Rust job here with exit 100 even though
+        # the Ubuntu archives are healthy (4 consecutive PR runs,
+        # 2026-09-09; retry and sourceparts= both failed — sourceparts= also
+        # drops noble's deb822 ubuntu.sources, so no packages resolve).
+        # Tolerating a partial update is safe: the install below hard-fails
+        # if the UBUNTU indexes are unusable, which is the only failure we
+        # care about; a broken chrome/microsoft index is irrelevant here.
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update partially failed; relying on whichever indexes resolved"
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libglib2.0-dev
+
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test
+
+  rust-format:
+    name: Rust Format
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 30
+    # reviewdog scopes — see the workflow-level permissions note
+    permissions:
+      contents: write
+      checks: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: rust-ci
+
+      - name: Install dependencies (Ubuntu only)
+        # Why the || warning: the runner image ships third-party apt sources
+        # (dl.google.com chrome, packages.microsoft.com) whose indexes
+        # intermittently fail hash verification while the publisher is
+        # mid-sync, failing every Rust job here with exit 100 even though
+        # the Ubuntu archives are healthy (4 consecutive PR runs,
+        # 2026-09-09; retry and sourceparts= both failed — sourceparts= also
+        # drops noble's deb822 ubuntu.sources, so no packages resolve).
+        # Tolerating a partial update is safe: the install below hard-fails
+        # if the UBUNTU indexes are unusable, which is the only failure we
+        # care about; a broken chrome/microsoft index is irrelevant here.
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update partially failed; relying on whichever indexes resolved"
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libglib2.0-dev
+
+      - name: Apply rustfmt
+        working-directory: src-tauri
+        run: cargo fmt
+
+      - name: Suggest formatting changes
+        # Why cleanup:false: keeps the formatted state so the gate step
+        # below sees the full diff (filter-mode only limits which hunks
+        # get suggestion cards, not which violations fail the job)
+        uses: reviewdog/action-suggester@fd22a83b1ebc13fd8aee5d57b06793fce6f20fb9 # v1
+        with:
+          tool_name: rustfmt
+          level: error
+          filter_mode: added
+          cleanup: false
+
+      - name: Fail on unformatted files
+        run: git diff --exit-code
+
+  # Why in ci-status needs (required): a coverage regression must fail the
+  # PR, not just report — early detection beats post-hoc triage (user
+  # decision 2026-09-11, issue #646 maintenance phase). The codecov upload
+  # step inside stays fail_ci_if_error: false so codecov outages don't gate
+  # PRs; only the local llvm-cov threshold may fail this job.
+  coverage:
+    name: Rust Coverage
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust nightly
+        # Why nightly: cargo-llvm-cov relies on -Zinstrument-coverage,
+        # which is not stable yet
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          # Why: nightly build artifacts must not share a cache with the
+          # stable rust-ci jobs above in this file — nightly/stable rustc
+          # fingerprints differ, so a distinct shared-key keeps the caches
+          # from competing for the same slot
+          shared-key: rust-ci-nightly
+
+      - name: Install dependencies (Ubuntu only)
+        # Why the || warning: the runner image ships third-party apt sources
+        # (dl.google.com chrome, packages.microsoft.com) whose indexes
+        # intermittently fail hash verification while the publisher is
+        # mid-sync, failing every Rust job here with exit 100 even though
+        # the Ubuntu archives are healthy (4 consecutive PR runs,
+        # 2026-09-09; retry and sourceparts= both failed — sourceparts= also
+        # drops noble's deb822 ubuntu.sources, so no packages resolve).
+        # Tolerating a partial update is safe: the install below hard-fails
+        # if the UBUNTU indexes are unusable, which is the only failure we
+        # care about; a broken chrome/microsoft index is irrelevant here.
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update partially failed; relying on whichever indexes resolved"
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libglib2.0-dev
+
+      - name: Generate Codecov report
+        working-directory: src-tauri
+        # Why --codecov: codecov-native JSON (region coverage included);
+        # --ignore-filename-regex also applies to the exported file
+        # Why the jq rewrite: llvm-cov emits absolute file paths, but codecov
+        # needs repo-relative ones to match flags.rust.paths and the ignore
+        # list in codecov.yml — normalize "/…/src-tauri/src/x.rs" to
+        # "src-tauri/src/x.rs" (frontend lcov is already repo-relative)
+        run: |
+          cargo llvm-cov --codecov --output-path codecov.json \
+            --ignore-filename-regex 'src/(main|lib|menu)\.rs'
+          jq '.coverage |= with_entries(.key |= sub("^.*src-tauri/"; "src-tauri/"))' \
+            codecov.json > codecov-normalized.json
+
+      - name: Upload rust coverage to Codecov
+        # Why before the threshold step: the report is uploaded even when
+        # coverage is below target, so codecov shows the regression
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          files: src-tauri/codecov-normalized.json
+          flags: rust
+          token: ${{ secrets.CODECOV_TOKEN }}
+          # Why false: report-only policy — codecov outages must not turn
+          # this job red; only the local threshold step may fail it
+          fail_ci_if_error: false
+
+      - name: Enforce threshold and write summary
+        working-directory: src-tauri
+        # Why pipefail: without it the step exit code comes from tee (always 0),
+        # silently masking a threshold breach as a green, half-empty report
+        # Why `report` (not a fresh run): reuses the profdata written by the
+        # generate step above — tests run once per job
+        # Why 85: ratchet raised with the BE integrity-coverage batch
+        # (downloads.rs segment/reconnect arms, ffmpeg.rs merge_avs
+        # copy→AAC fallback, bilibili.rs bangumi-durl + playurl-refetch
+        # retry paths); projected ~87-88% on CI from the 82.78% baseline
+        # (+~860 covered lines). Floor keeps ~2.5pt headroom per the
+        # vitest.config.ts convention; bump as coverage grows, never lower.
+        # CAUTION: baseline must be measured on CI, not locally — macOS/nightly
+        # measured 56.62% over 20174 lines while CI counts 12056 lines
+        # (nightly rustc coverage mapping differs per platform)
+        run: |
+          set -o pipefail
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          # Why `|| rc=$?`: on a threshold breach the pipeline must still
+          # write the closing code fence below; without the || guard, bash -e
+          # would abort here and leave the summary with an unclosed fence
+          # that renders the page as code
+          rc=0
+          cargo llvm-cov report --summary-only --show-missing-lines \
+            --ignore-filename-regex 'src/(main|lib|menu)\.rs' \
+            --fail-under-lines 85 \
+            | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  docs-format:
+    name: Docs Format
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 10
+    # reviewdog scopes — see the workflow-level permissions note
+    permissions:
+      contents: write
+      checks: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          # Why 24: Astro v7 requires Node 22.12 or later; check-ui.mjs also
+          # reads src/i18n/ui.ts through Node's built-in type stripping
+          node-version-file: .nvmrc
+
+      - name: Cache docs/node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-nm-docs
+        with:
+          path: docs/node_modules
+          key: nm-docs-${{ runner.os }}-${{ hashFiles('docs/package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.cache-nm-docs.outputs.cache-hit != 'true'
+        working-directory: docs
+        run: npm ci
+
+      - name: Build site
+        working-directory: docs
+        run: npm run build
+
+      - name: SEO assertions
+        working-directory: docs
+        run: node scripts/check-seo.mjs
+
+      - name: UI assertions
+        working-directory: docs
+        run: node scripts/check-ui.mjs
+
+      - name: Apply Prettier
+        working-directory: docs
+        run: npx prettier --write .
+
+      - name: Suggest formatting changes
+        # Why cleanup:false: keeps the formatted state so the gate step
+        # below sees the full diff (filter-mode only limits which hunks
+        # get suggestion cards, not which violations fail the job)
+        uses: reviewdog/action-suggester@fd22a83b1ebc13fd8aee5d57b06793fce6f20fb9 # v1
+        with:
+          tool_name: prettier-docs
+          level: error
+          filter_mode: added
+          cleanup: false
+
+      - name: Fail on unformatted files
+        run: git diff --exit-code
+
+  ci-status:
+    name: CI status check
+    runs-on: ubuntu-latest
+    needs:
+      [
+        format,
+        lint,
+        frontend-build,
+        test,
+        rust-check,
+        rust-clippy,
+        rust-test,
+        rust-format,
+        coverage,
+        docs-format,
+      ]
+    if: always()
+    steps:
+      - name: Some checks failed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1
+      - name: All checks passed
+        run: exit 0

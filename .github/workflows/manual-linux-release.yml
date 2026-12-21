@@ -1,0 +1,199 @@
+name: Manual Linux release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (defaults to the current app version)
+        required: false
+        type: string
+
+concurrency:
+  group: manual-linux-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  resolve-release:
+    name: Resolve existing release
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.resolve.outputs.release_id }}
+      tag_name: ${{ steps.resolve.outputs.tag_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Resolve release tag
+        id: resolve
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const requestedTag = (context.payload.inputs.tag || '').trim();
+            const currentVersion = JSON.parse(
+              fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'),
+            ).version;
+            const tagName = requestedTag || `v${currentVersion}`;
+            const releases = await github.paginate(
+              github.rest.repos.listReleases,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100,
+              },
+            );
+            const release = releases.find((item) => item.tag_name === tagName);
+            if (!release) {
+              core.setFailed(
+                `No release exists for ${tagName}; create it through release-please first.`,
+              );
+              return;
+            }
+            core.setOutput('release_id', String(release.id));
+            core.setOutput('tag_name', release.tag_name);
+            core.info(
+              `Will upload Linux installers to ${tagName} (draft=${release.draft}).`,
+            );
+
+  build-and-upload-linux:
+    name: Build and upload Linux installers
+    needs: resolve-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve-release.outputs.tag_name }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Prepare local-installer build config
+        run: |
+          printf '%s\n' '{"bundle":{"createUpdaterArtifacts":false}}' \
+            > "$RUNNER_TEMP/tauri-manual-linux.json"
+
+      - name: Build Debian and AppImage bundles
+        run: npm run tauri build -- --bundles deb,appimage --config "$RUNNER_TEMP/tauri-manual-linux.json"
+
+      - name: Resolve Linux bundles to attest
+        id: bundles
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const fs = require('fs');
+            const version = JSON.parse(
+              fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'),
+            ).version;
+            const name = 'bilibili-downloader-gui';
+            const deb = `src-tauri/target/release/bundle/deb/${name}_${version}_amd64.deb`;
+            const appImage = `src-tauri/target/release/bundle/appimage/${name}_${version}_amd64.AppImage`;
+            const missing = [deb, appImage].filter((file) => !fs.existsSync(file));
+            if (missing.length) {
+              core.setFailed(`Linux bundle(s) missing: ${missing.join(', ')}`);
+              return;
+            }
+            core.setOutput('version', version);
+            core.setOutput('deb_path', deb);
+            core.setOutput('appimage_path', appImage);
+            core.setOutput('subjects', [deb, appImage].join('\n'));
+            core.setOutput(
+              'provenance_name',
+              `${name}_${version}_linux-x86_64.intoto.jsonl`,
+            );
+
+      - name: Attest Linux build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.bundles.outputs.subjects }}
+
+      - name: Upload Linux installers to release
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RELEASE_ID: ${{ needs.resolve-release.outputs.release_id }}
+          VERSION: ${{ steps.bundles.outputs.version }}
+          DEB_PATH: ${{ steps.bundles.outputs.deb_path }}
+          APPIMAGE_PATH: ${{ steps.bundles.outputs.appimage_path }}
+          PROVENANCE_PATH: ${{ steps.attest.outputs.bundle-path }}
+          PROVENANCE_NAME: ${{ steps.bundles.outputs.provenance_name }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const releaseId = Number(process.env.RELEASE_ID);
+            const { data: release } = await github.rest.repos.getRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: releaseId,
+            });
+            const version = process.env.VERSION;
+            const uploads = [
+              {
+                filePath: process.env.DEB_PATH,
+                assetName: `bilibili-downloader-gui_${version}_amd64.deb`,
+              },
+              {
+                filePath: process.env.APPIMAGE_PATH,
+                assetName: `bilibili-downloader-gui_${version}_amd64.AppImage`,
+              },
+              {
+                filePath: process.env.DEB_PATH,
+                assetName: 'bilibili-downloader-gui_Linux_x64.deb',
+              },
+              {
+                filePath: process.env.APPIMAGE_PATH,
+                assetName: 'bilibili-downloader-gui_Linux_x64.AppImage',
+              },
+              {
+                filePath: process.env.PROVENANCE_PATH,
+                assetName: process.env.PROVENANCE_NAME,
+              },
+            ];
+            for (const upload of uploads) {
+              const existing = release.assets.find(
+                (asset) => asset.name === upload.assetName,
+              );
+              if (existing) {
+                await github.rest.repos.deleteReleaseAsset({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  asset_id: existing.id,
+                });
+              }
+              const data = fs.readFileSync(upload.filePath);
+              await github.rest.repos.uploadReleaseAsset({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: releaseId,
+                name: upload.assetName,
+                data,
+                headers: {
+                  'content-type': 'application/octet-stream',
+                  'content-length': String(data.length),
+                },
+              });
+              core.info(`Uploaded ${upload.assetName}`);
+            }

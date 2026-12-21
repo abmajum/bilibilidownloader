@@ -1,0 +1,317 @@
+name: E2E Tests
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+# Why top-level read-only: Scorecard Token-Permissions max pattern
+# (issue #677); the e2e job below declares its own write scopes
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Why skip: a release-please PR only bumps versions/CHANGELOG — the
+    # code was already E2E-validated on the feature PRs, and the release
+    # PR is merged before this expensive matrix could finish anyway
+    if: github.head_ref != 'release-please--branches--main'
+    # Cold Windows runs (no Rust/tauri-webdriver cache yet) compile the full
+    # Tauri dep tree + driver and download ~100MB ffmpeg; 45min keeps the
+    # job alive past that so post-step caches save (cancellation skips them)
+    timeout-minutes: 45
+    strategy:
+      # Why: the point of the matrix is Windows coverage (issue #618 — Windows
+      # users are the majority); default fail-fast would cancel the Windows
+      # leg on a macOS failure and lose its logs/screenshots, so both legs
+      # must run to completion independently
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Defender real-time scanning of the freshly built debug exe + WebView2
+      # runtime startup delays the first app launch past tauri-webdriver's
+      # internal window wait, so the first WebDriver session POST fails with
+      # "No window could be found" (Windows-only flake; macOS is unaffected).
+      # Disabling it is standard practice on disposable GH Actions runners
+      # and also speeds up the Rust build. continue-on-error guards against
+      # the cmdlet disappearing from future runner images.
+      - name: Disable Windows Defender real-time monitoring
+        if: runner.os == 'Windows'
+        shell: pwsh
+        continue-on-error: true
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: rust-ci
+
+      - name: Cache node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-nm
+        with:
+          path: |
+            node_modules
+            e2e-tests/node_modules
+          key: nm-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json', 'e2e-tests/package-lock.json') }}
+
+      - name: Install frontend dependencies
+        if: steps.cache-nm.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Install E2E test dependencies
+        if: steps.cache-nm.outputs.cache-hit != 'true'
+        working-directory: e2e-tests
+        run: npm ci
+
+      # Glob covers the extension-less binary (macOS/Linux) and .exe (Windows)
+      - name: Cache tauri-webdriver
+        id: cache-tw
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo/bin/tauri-webdriver*
+          key: tauri-webdriver-${{ runner.os }}-v1
+
+      # Why --force: the "Cache Rust" step (Swatinem/rust-cache caches
+      # ~/.cargo/bin) can restore a tauri-webdriver binary saved by an
+      # earlier run of this job; when this step's own cache misses (v1 key
+      # evicted), plain `cargo install` then fails with "binary
+      # `tauri-webdriver` already exists" before any test runs
+      # (deterministic macOS failures on 2026-09-28). --force makes the
+      # install idempotent in that case.
+      - name: Install tauri-webdriver
+        if: steps.cache-tw.outputs.cache-hit != 'true'
+        run: cargo install tauri-webdriver --locked --force
+
+      - name: Build Tauri app (debug)
+        working-directory: src-tauri
+        run: cargo build
+
+      - name: Run E2E tests
+        working-directory: e2e-tests
+        env:
+          E2E_TESTING: 'true'
+          # Throttle fixture media so a part stays observably RUNNING
+          # (~20s: throttled CDN probe + streams) while later parts sit
+          # PENDING — the queue specs' branch matrix needs that window to
+          # fit several sequential enqueue/navigate clicks.
+          E2E_SLOW_MEDIA: '1'
+          E2E_MEDIA_BYTES_PER_SEC: '768'
+        run: npx wdio run wdio.conf.ts
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-screenshots-${{ matrix.os }}
+          path: e2e-tests/screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Backend [BE] / frontend [FE] logs — the definitive record of whether
+      # the real ffmpeg merge ran when a download-pipeline test fails.
+      # app_data_dir differs per OS: ~/Library/Application Support (macOS) vs
+      # ~/AppData/Roaming (Windows, Tauri maps app_data_dir to Roaming).
+      - name: Upload app log (macOS)
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: app-log-${{ matrix.os }}
+          path: ~/Library/Application Support/com.bilibili-downloader-gui.app/logs/app.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload app log (Windows)
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: app-log-${{ matrix.os }}
+          path: ~/AppData/Roaming/com.bilibili-downloader-gui.app/logs/app.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Comment screenshots on PR
+        # Only comment (and thus notify) when E2E failed — commenting on
+        # every successful run spams PR notifications (issue #565).
+        # Success screenshots remain available as workflow artifacts.
+        if: >-
+          failure()
+          && github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          # Per-OS marker/comment so matrix jobs never overwrite each other
+          E2E_OS: ${{ matrix.os }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const screenshotsDir = path.join(
+              process.env.GITHUB_WORKSPACE,
+              'e2e-tests', 'screenshots'
+            );
+
+            if (!fs.existsSync(screenshotsDir)) {
+              console.log('No screenshots directory found');
+              return;
+            }
+
+            // Collect all PNG files recursively
+            const pngFiles = [];
+            function walkDir(dir, base = '') {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const relPath = base ? `${base}/${entry.name}` : entry.name;
+                if (entry.isDirectory()) {
+                  walkDir(path.join(dir, entry.name), relPath);
+                } else if (entry.name.endsWith('.png')) {
+                  pngFiles.push({
+                    absPath: path.join(dir, entry.name),
+                    relPath: relPath,
+                  });
+                }
+              }
+            }
+            walkDir(screenshotsDir);
+
+            if (pngFiles.length === 0) {
+              console.log('No screenshots found');
+              return;
+            }
+
+            const prNumber = context.payload.pull_request.number;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            // Push screenshots to ci-screenshots branch
+            let parentSha;
+            try {
+              const { data: ref } = await github.rest.git.getRef({
+                owner,
+                repo,
+                ref: 'heads/ci-screenshots',
+              });
+              parentSha = ref.object.sha;
+            } catch {
+              const { data: headRef } = await github.rest.git.getRef({
+                owner,
+                repo,
+                ref: `heads/${context.payload.repository.default_branch}`,
+              });
+              parentSha = headRef.object.sha;
+            }
+
+            // OS subdirectory keeps matrix jobs from overwriting each
+            // other's screenshots on the ci-screenshots branch.
+            const os = process.env.E2E_OS;
+
+            // Create blobs and tree entries
+            const treeEntries = [];
+            for (const file of pngFiles) {
+              const content = fs.readFileSync(file.absPath);
+              const base64 = content.toString('base64');
+              const { data: blob } = await github.rest.git.createBlob({
+                owner,
+                repo,
+                content: base64,
+                encoding: 'base64',
+              });
+              treeEntries.push({
+                path: `e2e/${prNumber}/${os}/${file.relPath}`,
+                mode: '100644',
+                type: 'blob',
+                sha: blob.sha,
+              });
+            }
+
+            const { data: tree } = await github.rest.git.createTree({
+              owner,
+              repo,
+              base_tree: parentSha,
+              tree: treeEntries,
+            });
+
+            const { data: commit } = await github.rest.git.createCommit({
+              owner,
+              repo,
+              message: `E2E screenshots for PR #${prNumber}`,
+              tree: tree.sha,
+              parents: [parentSha],
+            });
+
+            try {
+              await github.rest.git.updateRef({
+                owner,
+                repo,
+                ref: 'heads/ci-screenshots',
+                sha: commit.sha,
+                force: true,
+              });
+            } catch {
+              await github.rest.git.createRef({
+                owner,
+                repo,
+                ref: 'refs/heads/ci-screenshots',
+                sha: commit.sha,
+              });
+            }
+
+            // Build comment body
+            const baseUrl = `https://raw.githubusercontent.com/${owner}/${repo}/ci-screenshots`;
+            let body = `## E2E Test Screenshots (${os})\n\n`;
+            for (const file of pngFiles) {
+              const url = `${baseUrl}/e2e/${prNumber}/${os}/${file.relPath}`;
+              const category = path.dirname(file.relPath).replace('/', ' > ');
+              const name = path.basename(file.relPath, '.png');
+              body += `### ${category} > ${name}\n\n![${name}](${url})\n\n`;
+            }
+
+            // Find existing comment to update (per-OS marker)
+            const marker = `<!-- e2e-screenshots-${os} -->`;
+            body = marker + '\n' + body;
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number: prNumber,
+            });
+
+            const existingComment = comments.find(
+              (c) => c.body && c.body.includes(marker)
+            );
+
+            if (existingComment) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existingComment.id,
+                body: body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: prNumber,
+                body: body,
+              });
+            }

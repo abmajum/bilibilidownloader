@@ -205,3 +205,4 @@ Translations are also appreciated — see [CONTRIBUTING.md](./CONTRIBUTING.md) f
 > The authors are not responsible for any issues that may arise from the use of this software.
 
 MIT License — see [LICENSE](./LICENSE) for details.
+

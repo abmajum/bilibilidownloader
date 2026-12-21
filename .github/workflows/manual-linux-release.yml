@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag (defaults to the current app version)
+        description: Release tag (defaults to the current app version and creates it if missing)
         required: false
         type: string
 
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   resolve-release:
-    name: Resolve existing release
+    name: Resolve or create release
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.resolve.outputs.release_id }}
@@ -46,12 +46,56 @@ jobs:
                 per_page: 100,
               },
             );
-            const release = releases.find((item) => item.tag_name === tagName);
+            let release = releases.find(
+              (item) => item.tag_name === tagName && item.draft,
+            ) || releases.find((item) => item.tag_name === tagName);
             if (!release) {
-              core.setFailed(
-                `No release exists for ${tagName}; create it through release-please first.`,
-              );
-              return;
+              if (requestedTag && requestedTag !== `v${currentVersion}`) {
+                core.setFailed(
+                  `No release exists for ${tagName}. Only the current app version (${currentVersion}) can be created automatically; older tags must already have a release.`,
+                );
+                return;
+              }
+
+              const marker = '<!-- manual-linux-release -->';
+              const { data: notes } = await github.rest.repos.generateReleaseNotes({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag_name: tagName,
+                target_commitish: context.sha,
+              });
+              try {
+                ({ data: release } = await github.rest.repos.createRelease({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  tag_name: tagName,
+                  target_commitish: context.sha,
+                  name: tagName,
+                  body: `${marker}\n${notes.body}`.trim(),
+                  draft: true,
+                }));
+                core.info(
+                  `Created draft release ${tagName} at ${context.sha}.`,
+                );
+              } catch (error) {
+                if (error.status !== 422) throw error;
+
+                const refreshedReleases = await github.paginate(
+                  github.rest.repos.listReleases,
+                  {
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    per_page: 100,
+                  },
+                );
+                release = refreshedReleases.find(
+                  (item) => item.tag_name === tagName && item.draft,
+                ) || refreshedReleases.find(
+                  (item) => item.tag_name === tagName,
+                );
+                if (!release) throw error;
+                core.info(`Found concurrently created release ${tagName}.`);
+              }
             }
             core.setOutput('release_id', String(release.id));
             core.setOutput('tag_name', release.tag_name);
@@ -197,3 +241,40 @@ jobs:
               });
               core.info(`Uploaded ${upload.assetName}`);
             }
+
+  publish-new-release:
+    name: Publish newly created release
+    needs: [resolve-release, build-and-upload-linux]
+    if: needs.build-and-upload-linux.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish release created by this workflow
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RELEASE_ID: ${{ needs.resolve-release.outputs.release_id }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const marker = '<!-- manual-linux-release -->';
+            const releaseId = Number(process.env.RELEASE_ID);
+            const { data: release } = await github.rest.repos.getRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: releaseId,
+            });
+            if (!release.draft || !release.body?.includes(marker)) {
+              core.info(
+                'Release was not created by this workflow; leaving its publication status unchanged.',
+              );
+              return;
+            }
+            await github.rest.repos.updateRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: releaseId,
+              draft: false,
+              body: release.body.replace(marker, '').trim(),
+            });
+            core.info(`Published release ${release.tag_name}.`);

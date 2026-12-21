@@ -122,11 +122,13 @@ do not expose port 6080 to an untrusted network.
 
 ### Manually add Linux installers to a release
 
-In GitHub, open **Actions → Manual Linux release → Run workflow** and enter
-an existing release tag (for example, `v1.83.0`). Leave the tag blank to use
-the version in `src-tauri/tauri.conf.json`. The workflow uploads the Linux
-`.deb` and `.AppImage` assets to that release; it does not create a tag,
-publish a draft, or modify updater metadata.
+In GitHub, open **Actions → Manual Linux release → Run workflow**. Leave the
+tag blank to use the version in `src-tauri/tauri.conf.json`, or enter an
+existing release tag. If the current version has no release yet, the workflow
+creates a draft release and tag, builds and uploads the Linux `.deb` and
+`.AppImage` assets, then publishes it. Existing releases are reused without
+changing their draft or published status. Older tags must already have a
+release.
 
 ## Features
 
